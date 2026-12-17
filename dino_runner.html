@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f7">
+<title>Dino Runner</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f7f7f7;color:#535353;font-family:Arial,Helvetica,sans-serif;overscroll-behavior:none;touch-action:manipulation}
+body{min-height:100dvh;display:flex;align-items:center;justify-content:center}
+#wrap{width:100%;height:100%;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));gap:8px}
+#top{width:min(100%,1100px);display:flex;justify-content:space-between;align-items:center;gap:8px;font:bold clamp(11px,2vw,15px) monospace;color:#777}
+#score{white-space:nowrap;font-variant-numeric:tabular-nums}
+#game{display:block;width:min(100%,1100px);height:auto;max-height:min(65vh,600px);aspect-ratio:10/3;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#hint{font:clamp(11px,1.8vw,13px) Arial;color:#888;text-align:center;line-height:1.4}
+button{border:1px solid #bbb;background:#fff;color:#555;border-radius:9px;padding:9px 12px;font-weight:bold;font-size:13px;min-height:38px;touch-action:manipulation}
+button:active{background:#e8e8e8}
+#controls{display:flex;gap:6px;align-items:center}
+#touch-controls{display:none;gap:12px;width:min(100%,520px);justify-content:center;align-items:center}
+#touch-controls button{flex:1;max-width:220px;min-height:54px;font-size:15px;border:2px solid #aaa;border-radius:12px;user-select:none;-webkit-user-select:none}
+#touch-controls button:active,#touch-controls button.pressed{background:#e4e4e4;transform:translateY(1px)}
+@media (pointer:coarse){#touch-controls{display:flex}#hint{display:none}#game{max-height:58vh}}
+@media(max-width:600px){#wrap{gap:7px;padding-left:9px;padding-right:9px}#game{max-height:52vh}#top{flex-wrap:wrap}#touch-controls button{min-height:58px}}
+@media(orientation:landscape) and (max-height:520px){#wrap{gap:3px}#game{width:min(92vw,1000px);max-height:58vh}#touch-controls button{min-height:42px;padding:5px}#hint{display:none}}
+</style>
+</head>
+<body>
+<div id="wrap">
+ <div id="top"><span>DINO RUNNER</span><span id="score">00000&nbsp;&nbsp; HI 00000</span><div id="controls"><button id="full" type="button">Vollbild</button><button id="restart" type="button">Neustart</button></div></div>
+ <canvas id="game" width="1000" height="300" aria-label="Dino Runner Spielbereich"></canvas>
+ <div id="touch-controls"><button id="jump" type="button" aria-label="Springen">▲ SPRINGEN</button><button id="duck" type="button" aria-label="Ducken">▼ DUCKEN</button></div>
+ <div id="hint">LEERTASTE / ↑ = Springen · ↓ = Ducken · Tippen = Springen</div>
+</div>
+<script>
+(()=> {
+'use strict';
+const c=document.getElementById('game'),ctx=c.getContext('2d'),scoreEl=document.getElementById('score');
+const W=1000,H=300,ground=238;
+let d,obs,clouds,score,hi=Number(localStorage.getItem('dinoHi')||0),speed,frame,started,over,last=0;
+function reset(){d={x:90,y:ground-48,w:42,h:48,vy:0,duck:false};obs=[];clouds=[{x:270,y:60},{x:700,y:95}];score=0;speed=6;frame=0;started=false;over=false;last=0;draw()}
+function start(){if(over)reset();started=true}
+function jump(){if(over){reset();started=true;return}if(!started)started=true;if(d.y>=ground-d.h-1)d.vy=-14}
+function setDuck(on){if(started&&!over)d.duck=on}
+function key(e){if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space'||e.code==='ArrowUp')jump();if(e.code==='ArrowDown')setDuck(true);if(e.code==='Enter'&&over){reset();start()}}
+function keyup(e){if(e.code==='ArrowDown')setDuck(false)}
+window.addEventListener('keydown',key,{passive:false});window.addEventListener('keyup',keyup);
+window.addEventListener('blur',()=>setDuck(false));
+c.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'){e.preventDefault();jump()}});
+const jumpBtn=document.getElementById('jump'),duckBtn=document.getElementById('duck');
+jumpBtn.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+duckBtn.addEventListener('pointerdown',e=>{e.preventDefault();duckBtn.classList.add('pressed');setDuck(true)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>duckBtn.addEventListener(ev,e=>{e.preventDefault();duckBtn.classList.remove('pressed');setDuck(false)}));
+document.getElementById('restart').addEventListener('click',reset);
+document.getElementById('full').addEventListener('click',async()=>{
+ try{
+  if(document.fullscreenElement){await document.exitFullscreen();return}
+  if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen()}
+  else {document.getElementById('hint').textContent='Auf iPhone/iPad: Teilen → „Zum Home-Bildschirm“ für eine app-ähnliche Ansicht.'}
+ }catch{document.getElementById('hint').textContent='Vollbild wird hier nicht unterstützt. Auf iPhone/iPad: Teilen → „Zum Home-Bildschirm“. '}
+});
+function rect(x,y,w,h){ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function drawDino(){ctx.fillStyle='#535353';let x=d.x,y=d.y;if(d.duck){y=ground-30;rect(x+2,y+7,43,20);rect(x+34,y,13,16);rect(x+40,y+8,9,5);rect(x+5,y+24,12,6);rect(x+28,y+24,12,6)}else{rect(x+10,y,25,23);rect(x+27,y+7,17,14);rect(x+37,y+12,9,5);rect(x+34,y+19,7,5);rect(x+3,y+20,12,17);rect(x+8,y+34,8,9);rect(x+2,y+41,13,6);rect(x+24,y+31,8,12);rect(x+22,y+42,15,5);ctx.fillStyle='#f7f7f7';rect(x+35,y+9,3,3)}}
+function drawCactus(o){ctx.fillStyle='#535353';rect(o.x,o.y,12,o.h);rect(o.x-7,o.y+12,7,7);rect(o.x-7,o.y+12,4,15);rect(o.x+12,o.y+20,7,7);rect(o.x+15,o.y+13,4,14)}
+function drawBird(o){ctx.fillStyle='#535353';rect(o.x+5,o.y+8,28,9);rect(o.x+26,o.y+3,10,8);rect(o.x+32,o.y+7,9,4);let flap=Math.sin(frame*.22)>0?0:8;rect(o.x+7,o.y-flap,18,6);rect(o.x+8,o.y+17+flap,18,5)}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#f7f7f7';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#aaa';clouds.forEach(a=>{rect(a.x,a.y,35,3);rect(a.x+8,a.y-5,20,3);rect(a.x+25,a.y+3,18,3)});
+ ctx.fillStyle='#777';rect(0,ground,W,2);
+ for(let i=0;i<14;i++){let x=(i*83-(frame*speed*.6)%83);rect(x,ground+12,3,2)}
+ drawDino();obs.forEach(o=>o.type==='bird'?drawBird(o):drawCactus(o));
+ ctx.fillStyle='#888';ctx.font='bold 16px monospace';ctx.textAlign='center';
+ if(!started&&!over){ctx.font='bold 22px monospace';ctx.fillText('DRÜCKE ZUM STARTEN',W/2,115)}
+ if(over){ctx.font='bold 26px monospace';ctx.fillText('GAME OVER',W/2,112);ctx.font='15px monospace';ctx.fillText('TIPPE ODER DRÜCKE ZUM NEUSTART',W/2,140)}
+ scoreEl.textContent=String(Math.floor(score)).padStart(5,'0')+'   HI '+String(hi).padStart(5,'0');
+}
+function update(dt){
+ if(!started||over)return;
+ frame++;score+=dt*.012*speed;speed=Math.min(13,6+score/500);
+ if(frame%Math.max(42,Math.floor(92-speed*3))===0){let bird=score>450&&Math.random()<.28;obs.push(bird?{type:'bird',x:W+20,y:ground-75-Math.random()*25,w:42,h:25}:{type:'cactus',x:W+20,y:ground-35-Math.random()*18,w:20,h:35+Math.random()*18})}
+ d.vy+=.72;d.y+=d.vy;if(d.y>ground-d.h){d.y=ground-d.h;d.vy=0}
+ obs.forEach(o=>o.x-=speed);obs=obs.filter(o=>o.x>-60);
+ clouds.forEach(a=>{a.x-=speed*.25;if(a.x<-60)a.x=W+Math.random()*100});
+ const dh=d.duck?30:d.h,dy=d.duck?ground-30:d.y;
+ for(const o of obs){let ox=o.x+(o.type==='bird'?7:1),oy=o.type==='bird'?o.y:o.y+2,ow=o.type==='bird'?29:15,oh=o.type==='bird'?15:o.h-2;
+ if(d.x+35>ox&&d.x+8<ox+ow&&dy+dh-5>oy&&dy+5<oy+oh){over=true;hi=Math.max(hi,Math.floor(score));try{localStorage.setItem('dinoHi',hi)}catch{};break}}
+}
+function loop(t){let dt=Math.min(40,t-last||16);last=t;update(dt);draw();requestAnimationFrame(loop)}
+reset();requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
